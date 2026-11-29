@@ -1,3 +1,27 @@
+<#
+.SYNOPSIS
+    Turns a fresh Windows Server into an IIS web server ready to host the ASP.NET Core lab app.
+
+.DESCRIPTION
+    Idempotent: safe to run any number of times. Every step first checks the current state
+    and only changes what is missing or wrong. Run it twice: the second run changes nothing.
+
+    Steps:
+      1. Install IIS (web server role) + logging + request monitor
+      2. Install the ASP.NET Core Hosting Bundle (.NET runtime + ASP.NET Core Module for IIS)
+      3. Verify IIS can load the ASP.NET Core Module
+      4. Create the site folders (+ a placeholder page so IIS can be tested today)
+      5. Create the app pool with "No Managed Code"
+      6. Stop the Default Web Site and create LabSite on port 80
+      7. Grant the app pool's identity the folder permissions it needs
+      8. Make sure Windows Firewall allows HTTP
+      9. Test: request http://localhost and expect HTTP 200
+
+.NOTES
+    Run as Administrator. Session Manager's ssm-user and SSM Run Command (SYSTEM) both are.
+    Windows PowerShell 5.1 (built into Windows Server).
+#>
+
 #[CmdletBinding()] --> Makes a script/function an advanced script/function
 [CmdletBinding()]
 param(
