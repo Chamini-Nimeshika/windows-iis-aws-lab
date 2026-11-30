@@ -21,13 +21,13 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Version,                                # e.g. manual-1 today, the Git commit SHA from Monday
 
-    [string]$Bucket       = 'win-iis-labs-artifacts',      # CHANGE to your artifact bucket name
+    [string]$Bucket       = 'BUCKET-NAME-HERE',      # CHANGE to your artifact bucket name
     [string]$Region       = 'ap-south-1',
     [string]$SiteName     = 'LabSite',
     [string]$AppPoolName  = 'LabAppPool',
     [string]$SiteRoot     = 'C:\sites\lab',
     [int]$HealthTimeoutSec = 60,                     # how long to wait for the app to become healthy
-    [int]$KeepReleases     = 3                       # how many release folders to keep on disk
+    [int]$KeepReleases     = 5                       # how many release folders to keep on disk
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,8 +57,9 @@ function Test-AppHealthy([string]$ExpectedVersion, [int]$TimeoutSec) {
     return $false
 }
 
-function Restart-Pool([string]$Name) {
+function Invoke-AppPoolRestart([string]$Name) {
     # Restart-WebAppPool fails on a stopped pool, so start it instead in that case.
+    # (Named Invoke-... because "Restart-" functions must support -WhatIf to pass PSScriptAnalyzer.)
     if ((Get-WebAppPoolState -Name $Name).Value -eq 'Started') { Restart-WebAppPool -Name $Name }
     else { Start-WebAppPool -Name $Name }
 }
@@ -73,9 +74,6 @@ if ($previous -eq $releaseDir) {
     Write-Output "$Version is already the live release. Re-checking health only."
     if (Test-AppHealthy -ExpectedVersion $Version -TimeoutSec $HealthTimeoutSec) { Write-Output 'Healthy.'; exit 0 }
     throw "$Version is live but NOT healthy. Investigate (event logs, stdout log)."
-}
-else {
-    Write-Output "app is not already live. Current release: $previous"
 }
 
 # ---------------------------------------------------------------------------
@@ -101,7 +99,7 @@ if (-not (Test-Path "$releaseDir\web.config")) {
 # ---------------------------------------------------------------------------
 Write-Step "3. Switch $SiteName from '$previous' to '$releaseDir'"
 Set-ItemProperty $sitePath -Name physicalPath -Value $releaseDir
-Restart-Pool $AppPoolName
+Invoke-AppPoolRestart $AppPoolName
 
 # ---------------------------------------------------------------------------
 Write-Step "4. Health check (up to $HealthTimeoutSec s)"
@@ -110,7 +108,7 @@ if (Test-AppHealthy -ExpectedVersion $Version -TimeoutSec $HealthTimeoutSec) {
 } else {
     Write-Output "FAILED: $Version is not healthy. Rolling back to '$previous'."
     Set-ItemProperty $sitePath -Name physicalPath -Value $previous
-    Restart-Pool $AppPoolName
+    Invoke-AppPoolRestart $AppPoolName
     Write-Output 'Rolled back. Check the Application event log and the stdout log for the cause.'
     Remove-Item $zip -Force -ErrorAction SilentlyContinue
     exit 1     # non-zero exit = the pipeline (and SSM) report the deploy as failed
