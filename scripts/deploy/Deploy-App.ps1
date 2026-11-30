@@ -21,7 +21,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$Version,                                # e.g. manual-1 today, the Git commit SHA from Monday
 
-    [string]$Bucket       = 'BUCKET-NAME-HERE',      # CHANGE to your artifact bucket name
+    [string]$Bucket,      
     [string]$Region       = 'ap-south-1',
     [string]$SiteName     = 'LabSite',
     [string]$AppPoolName  = 'LabAppPool',

@@ -5,16 +5,14 @@ name: ci-cd
 on:
   push:
     branches: [main]
-    paths-ignore:              # docs-only commits don't need a deploy
+    paths-ignore:             
       - 'docs/**'
       - '**.md'
   workflow_dispatch:           # "Run workflow" button for manual runs
 
-# Least privilege by default: jobs can only read the repo unless they ask for more.
 permissions:
   contents: read
 
-# Never run two deploys to the same server at the same time.
 concurrency:
   group: deploy-production
   cancel-in-progress: false
@@ -64,9 +62,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    environment: production        # shows deployments in GitHub; the IAM trust policy only accepts this environment
+    environment: production     
     permissions:
-      id-token: write              # lets the job request a GitHub OIDC token (exchanged for short-lived AWS credentials)
+      id-token: write              
       contents: read
     env:
       AWS_REGION: ap-south-1
@@ -95,7 +93,7 @@ jobs:
           # Deploy-App.ps1 runs as its own process (-File) so a crash or 'exit 1' becomes a real non-zero exit code.
           PARAMS=$(jq -n --arg b "$BUCKET" --arg v "$VERSION" '{commands: [
             "Read-S3Object -BucketName \($b) -Key releases/\($v)/Deploy-App.ps1 -File $env:TEMP\\Deploy-App.ps1 -Region ap-south-1 | Out-Null",
-            "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\\Deploy-App.ps1 -Version \($v) -Bucket \($b)",
+            "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $env:TEMP\\Deploy-App.ps1 -Version \($v) -Bucket \($b)",
             "exit $LASTEXITCODE"
           ]}')
 
