@@ -83,6 +83,20 @@ Add-Check '9' 'http://localhost/ returns 200' {
     (Invoke-WebRequest -Uri 'http://localhost/' -UseBasicParsing).StatusCode -eq 200
 }
 
+# 10. HTTPS (only after New-LabCertificate.ps1 has run)
+if (Get-WebBinding -Name $SiteName -Protocol https) {
+    Add-Check '10' "$SiteName https binding has a certificate" {
+        (Get-WebBinding -Name $SiteName -Protocol https).certificateHash
+    }
+    Add-Check '10' 'Bound certificate valid for 30+ days' {
+        $hash = (Get-WebBinding -Name $SiteName -Protocol https).certificateHash
+        (Get-Item "Cert:\LocalMachine\My\$hash").NotAfter -gt (Get-Date).AddDays(30)
+    }
+    Add-Check '10' 'https://localhost/ returns 200' {
+        (Invoke-WebRequest -Uri 'https://localhost/' -UseBasicParsing).StatusCode -eq 200
+    }
+}
+
 $results | Format-Table -AutoSize
 
 $failed = @($results | Where-Object Result -eq 'FAIL').Count
