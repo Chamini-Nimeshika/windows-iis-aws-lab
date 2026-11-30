@@ -7,6 +7,8 @@
     or after a break-and-fix drill to see exactly what is broken.
     Exit code 0 = all checks passed, 1 = at least one failed (usable from SSM or a pipeline).
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'SiteRoot',
+    Justification = 'Used inside the Add-Check script blocks; the analyzer cannot see usage there.')]
 [CmdletBinding()]
 param(
     [string]$SiteName    = 'LabSite',
