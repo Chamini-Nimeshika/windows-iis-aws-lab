@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Running it again = certificate rotation: a new certificate is created and bound, then the old one is deleted.
-      1. Work out the DNS names (default: this server's EC2 public DNS name + localhost)
+      1. DNS names for the certificate (default: the lab domain + localhost)
       2. Create the certificate in Cert:\LocalMachine\My (RSA 2048, SHA-256)
       3. Trust its PUBLIC part on this server (LocalMachine\Root): lab only, so health checks over HTTPS work
       4. Create the https binding on port 443 if missing, and attach the new certificate
@@ -21,7 +21,9 @@
 #>
 [CmdletBinding()]
 param(
-    [string[]]$DnsName,                                        # default: EC2 public DNS name + localhost
+    # Names the certificate is valid for (the SAN list). The first one also becomes the Subject (CN).
+    # localhost lets scripts on the server (deploy health check, metrics) call https://localhost.
+    [string[]]$DnsName    = @('chamini-iislab.work.gd', 'localhost'),
     [int]$ValidDays       = 90,
     [string]$SiteName     = 'LabSite',
     [string]$AppPoolName  = 'LabAppPool',
@@ -34,19 +36,9 @@ Import-Module WebAdministration
 
 function Write-Step([string]$Message) { Write-Output "`n==> $Message" }
 
-# Reads this instance's public DNS name from the EC2 instance metadata service (IMDSv2: token first).
-function Get-PublicDnsName {
-    $token = Invoke-RestMethod -Method Put -Uri 'http://169.254.169.254/latest/api/token' `
-        -Headers @{ 'X-aws-ec2-metadata-token-ttl-seconds' = '300' }
-    Invoke-RestMethod -Uri 'http://169.254.169.254/latest/meta-data/public-hostname' `
-        -Headers @{ 'X-aws-ec2-metadata-token' = $token }
-}
-
 # ---------------------------------------------------------------------------
 Write-Step '1. DNS names'
-if (-not $DnsName) { $DnsName = @((Get-PublicDnsName), 'localhost') }
 # Browsers check the SAN (Subject Alternative Name) list, not the old CN field.
-# localhost is included so scripts on the server (deploy health check, metrics) can call https://localhost.
 Write-Output "SAN entries: $($DnsName -join ', ')"
 
 $previous = @(Get-ChildItem Cert:\LocalMachine\My | Where-Object FriendlyName -eq $FriendlyName)
