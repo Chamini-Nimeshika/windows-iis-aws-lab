@@ -140,6 +140,8 @@ LabSite ──► C:\sites\lab\releases\<previous-sha>    (serving users)
 
 **Why this design:** with in-process hosting, the running app's DLLs are locked, so overwriting in place forces downtime and risks a half-updated site. A new folder per version means **no locked files, an all-or-nothing switch, and rollback in seconds**. Checking `/version` as well as `/health` guarantees the *new* build is the one answering, not the old one.
 
+**Proven by a deliberate failure test:** I pushed a build that throws before `app.Run()`. The new release crashed on startup (HTTP 500.30); the script retried the health check for 60 seconds, switched IIS back to the previous release, and exited with code 1, so the pipeline turned red while users stayed on the working version. The Application event log showed the new release failing to load and the previous release starting successfully moments later. `git revert HEAD` then restored a green pipeline.
+
 ### 3. CI/CD pipeline: `.github/workflows/ci-cd.yml`
 
 | Job | What it does | Why |
@@ -174,6 +176,7 @@ Supporting details: `environment: production` (deploy is limited to `main`), `co
 | **No open admin ports** | Session Manager and Fleet Manager over the SSM agent's outbound connection | Removes the most-attacked entry points (RDP/WinRM) |
 | **Defence in depth on the network** | Security group restricts HTTP/HTTPS to an allow-listed IP; Windows Firewall also enforced | Traffic must pass two independent controls |
 | **Secure storage** | S3 bucket private (Block Public Access), versioned, SSE-S3 encrypted, ACLs disabled | No public exposure; recoverable objects |
+| **Test the failure path** | Rollback verified with a deliberately broken release, which also exposed (and led to fixing) a health check bug | A safety mechanism that has never been seen failing is not proven |
 | **Fail fast** | `$ErrorActionPreference = 'Stop'`, mandatory parameters without placeholder defaults, `-NonInteractive` in automation | Errors surface immediately with a clear message instead of silent misbehaviour |
 | **Lint in CI, suppress narrowly** | PSScriptAnalyzer gates the pipeline; one documented false positive suppressed for one parameter only | Quality gate stays meaningful |
 | **Separation of build and run** | The server never builds; it only runs published output with the Hosting Bundle | Smaller attack surface; consistent builds |
@@ -262,6 +265,7 @@ Invoke-WebRequest https://localhost/version -UseBasicParsing | Select-Object -Ex
 | HTTP 503 Service Unavailable | App pool stopped | `Start-WebAppPool LabAppPool`; if it stops again, find the crash cause first |
 | HTTP 500.30 after deploy | App fails at startup | Deploy script rolls back automatically; read the Application log, fix, redeploy |
 | HTTP 500.19 | Hosting Bundle missing or app pool can't read the folder | Reinstall the bundle and restart IIS / restore folder permissions |
+| Pipeline green but site broken | Health check or exit code not reflecting reality | Run `Deploy-App.ps1` as a whole file and check `$LASTEXITCODE`; inspect what the health function actually returns |
 | Browser times out (no error page) | Network layer: security group, Windows Firewall, or changed IP | Check the rules and the DNS record; an HTTP error code means the app layer instead |
 | Certificate warning | Self-signed, expired, or name not in the SAN list | Browse by the domain name; run `New-LabCertificate.ps1` to rotate |
 
@@ -277,6 +281,9 @@ Real problems met while building this, and what each taught me:
 | Low disk space warning on C: | Windows Server's OS, component store and update cache filled most of a minimal root volume | Measure before deleting; clean with supported tools (DISM) and size Windows root volumes with headroom |
 | Pipeline blocked by PSScriptAnalyzer | False positive: a parameter used only inside script blocks | Treat lint findings as real until proven otherwise; suppress narrowly with a written justification |
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | GitHub's OIDC `sub` included immutable owner and repository IDs (`owner@id/repo@id`); the trust policy expected names only | Debug access errors from the request AWS actually received (CloudTrail), not from re-reading your own config |
+| **Pipeline green while the site returned 500.30** (found during the rollback test) | In PowerShell a function returns everything written to the output stream: the health check's `Write-Output` retry messages turned `$false` into a non-empty array, which evaluates as true | Functions that return a value must not write other output; use `Write-Information`/`Write-Verbose` for messages. Test failure paths, not only the happy path |
+| Build failed with `CS8300: Merge conflict marker encountered` | Reverting an older commit conflicted with later changes to the same lines; the conflict markers were committed | After a revert or merge: `git status`, resolve, search for markers, build locally, then commit. The build stage stopped it before deploy |
+| First "crash" test didn't fail | The `throw` was placed after `app.Run()`, which blocks until shutdown, so it never ran during startup | Understand the app's startup lifecycle before designing a failure test |
 | HTTP 503 drill | App pool stopped; served by HTTP.sys because no worker process existed | Know which layer answered: HTTPERR vs IIS logs vs event logs |
 
 ---
@@ -319,7 +326,8 @@ Designed to cost a few dollars at most:
 - [ ] **Trusted certificate:** Let's Encrypt via win-acme, or ALB + ACM
 - [ ] **GitLab CI** version of the pipeline for comparison
 - [ ] Update GitHub Actions to their Node 24-based major versions
-- [ ] Recorded rollback demo and a written postmortem
+- [x] Rollback verified with a deliberately broken release
+- [ ] Written postmortem for the health check bug
 
 ---
 
@@ -330,6 +338,7 @@ Designed to cost a few dollars at most:
 | | |
 | --- | --- |
 | Green pipeline run | `docs/images/pipeline-green.png` |
+| Red run with automatic rollback (server output) | `docs/images/pipeline-rollback.png` |
 | Deploy job server output | `docs/images/deploy-output.png` |
 | Site over HTTPS with `/version` | `docs/images/site-https.png` |
 | IIS site and app pool | `docs/images/iis-manager.png` |
