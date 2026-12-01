@@ -47,10 +47,10 @@ function Test-AppHealthy([string]$ExpectedVersion, [int]$TimeoutSec) {
             if ($health.StatusCode -eq 200 -and $version.Content.Trim() -eq $ExpectedVersion) {
                 return $true
             }
-            Write-Output "  not ready yet (health=$($health.StatusCode), version='$($version.Content.Trim())')"
+            Write-Information "  not ready yet (health=$($health.StatusCode), version='$($version.Content.Trim())')" -InformationAction Continue
         } catch {
             # Invoke-WebRequest throws on 5xx errors, e.g. 500.30 when the app fails to start.
-            Write-Output "  not ready yet ($($_.Exception.Message))"
+            Write-Information "  not ready yet ($($_.Exception.Message))" -InformationAction Continue
         }
         Start-Sleep -Seconds 3
     }

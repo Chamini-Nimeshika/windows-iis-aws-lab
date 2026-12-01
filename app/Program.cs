@@ -25,5 +25,9 @@ app.MapGet("/version", (IWebHostEnvironment env) =>   // added: shows the deploy
     return File.Exists(f) ? File.ReadAllText(f) : "dev";
 });
 
+<<<<<<< HEAD
 throw new InvalidOperationException("Simulated startup failure for rollback demo");
 app.Run();
+=======
+app.Run();
+>>>>>>> parent of dcebbe5 (test: simulate startup failure (rollback demo))
