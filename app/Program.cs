@@ -26,3 +26,4 @@ app.MapGet("/version", (IWebHostEnvironment env) =>   // added: shows the deploy
 });
 
 app.Run();
+throw new InvalidOperationException("Simulated startup failure for rollback demo");
